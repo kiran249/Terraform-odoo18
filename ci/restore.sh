@@ -68,8 +68,11 @@ if [[ -z "${image}" && -n "${image_file}" ]]; then
 fi
 
 if [[ -n "${DOCKER_USER:-}" && -n "${DOCKER_TOKEN:-}" ]]; then
-    printf '%s' "${DOCKER_TOKEN}" | docker login --username "${DOCKER_USER}" --password-stdin >/dev/null \
-        || die "Docker Hub authentication failed."
+    # Docker Hub, or the registry named in DOCKER_IMAGE (e.g. Harbor).
+    registry="$(registry_host "${DOCKER_IMAGE:-}")"
+    # shellcheck disable=SC2086  # empty for Docker Hub: pass nothing
+    printf '%s' "${DOCKER_TOKEN}" | docker login ${registry} --username "${DOCKER_USER}" --password-stdin >/dev/null \
+        || die "Registry authentication failed (${registry:-Docker Hub})."
 fi
 
 if [[ -n "${image}" ]] && docker pull "${image}" >/dev/null; then

@@ -37,6 +37,12 @@
 # TLS_SECRET (default site-tls), HTTP then redirects to HTTPS and all public
 # URLs become https://. Later runs keep HTTPS while that Secret exists; run
 # again with new files to replace the certificate, or with TLS=0 to go back to HTTP.
+# Multi-node clusters (e.g. the DigitalOcean setup in terraform/): set
+# STORAGE_CLASS (e.g. longhorn) to create the volumes from that StorageClass
+# instead of hostPath folders on one server; Odoo's filestore is then
+# ReadWriteMany so Odoo pods and the module Jobs can run on any node.
+# ODOO_REPLICAS (default 1) sets the number of Odoo pods; more than 1 needs
+# STORAGE_CLASS (the pods share the filestore, which holds the sessions).
 # Other existing Secrets are never overwritten, because PostgreSQL only reads the
 # password when it first initialises its data folder.
 set -Eeuo pipefail
@@ -55,6 +61,20 @@ DEPLOY_KEYCLOAK="${DEPLOY_KEYCLOAK:-1}"
 DEPLOY_WSO2="${DEPLOY_WSO2:-1}"
 DEPLOY_MONITORING="${DEPLOY_MONITORING:-1}"
 DEPLOY_HEADLAMP="${DEPLOY_HEADLAMP:-1}"
+STORAGE_CLASS="${STORAGE_CLASS:-}"
+ODOO_REPLICAS="${ODOO_REPLICAS:-1}"
+if ! [[ "${ODOO_REPLICAS}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ODOO_REPLICAS must be a whole number of 1 or more." >&2
+    exit 1
+fi
+if [[ "${ODOO_REPLICAS}" != "1" && -z "${STORAGE_CLASS}" ]]; then
+    echo "ODOO_REPLICAS > 1 needs STORAGE_CLASS (a shared filestore volume)." >&2
+    exit 1
+fi
+if [[ -n "${STORAGE_CLASS}" ]] && ! kubectl get storageclass "${STORAGE_CLASS}" >/dev/null 2>&1; then
+    echo "StorageClass ${STORAGE_CLASS} not found (for Longhorn run scripts/install-longhorn.sh first)." >&2
+    exit 1
+fi
 PUBLIC_HOST="${PUBLIC_HOST:-$(hostname -I | awk '{print $1}')}"
 if [[ -z "${PUBLIC_HOST}" ]]; then
     echo "Could not work out this server's address; set PUBLIC_HOST." >&2
@@ -122,6 +142,36 @@ fi
 # Server-to-server calls (Odoo, Grafana) go to the Service, not the NodePort.
 KEYCLOAK_INTERNAL_URL="http://keycloak.${NS}.svc.cluster.local:8080"
 KEYCLOAK_REALM="odoo"
+
+# Apply one of the volume files (k8s/*-pv.yaml, k8s/monitoring/storage.yaml).
+# Without STORAGE_CLASS: as written (hostPath folders on this server). With
+# STORAGE_CLASS: only its PersistentVolumeClaims, provisioned by that class;
+# the filestore claim (odoo-pvc) becomes ReadWriteMany. A claim that already
+# exists is left as it is (a claim's class and access mode cannot change).
+apply_volumes() {
+    local file="$1" claims
+    if [[ -z "${STORAGE_CLASS}" ]]; then
+        kubectl apply -f "${file}"
+        return
+    fi
+    claims="$(awk -v sc="${STORAGE_CLASS}" '
+        function flush() {
+            if (doc ~ /kind: PersistentVolumeClaim/) {
+                if (doc ~ /name: odoo-pvc/) gsub(/ReadWriteOnce/, "ReadWriteMany", doc)
+                printf "---\n%s", doc
+            }
+            doc = ""
+        }
+        /^---/ { flush(); next }
+        /^ *volumeName:/ { next }
+        { sub(/storageClassName: ""/, "storageClassName: " sc); doc = doc $0 "\n" }
+        END { flush() }
+    ' "${file}")"
+    if ! kubectl get -f - <<<"${claims}" >/dev/null 2>&1; then
+        kubectl create -f - <<<"${claims}" 2>&1 | grep -v AlreadyExists || true
+    fi
+    kubectl get -f - <<<"${claims}"
+}
 
 # Print a Secret value (empty if it does not exist).
 secret_value() {
@@ -358,8 +408,8 @@ log "PostgreSQL client authentication (pg_hba.conf)"
 kubectl apply -f k8s/postgres-config.yaml
 
 log "Persistent volumes"
-kubectl apply -f k8s/postgres-pv.yaml
-kubectl apply -f k8s/odoo-pv.yaml
+apply_volumes k8s/postgres-pv.yaml
+apply_volumes k8s/odoo-pv.yaml
 
 log "PostgreSQL"
 kubectl apply -f k8s/postgres.yaml
@@ -371,7 +421,7 @@ if [[ "${DEPLOY_REPLICA:-1}" == "1" ]]; then
         kubectl create secret generic postgres-replication-secret -n "${NS}" \
             --from-literal=REPL_PASSWORD="$(openssl rand -hex 24)"
     fi
-    kubectl apply -f k8s/postgres-replica-pv.yaml
+    apply_volumes k8s/postgres-replica-pv.yaml
     kubectl apply -f k8s/postgres-replica.yaml
     # The first start copies the whole primary; allow time for that.
     kubectl rollout status deployment/postgres-replica -n "${NS}" --timeout=1800s
@@ -389,7 +439,8 @@ if [[ "${DEPLOY_METABASE:-1}" == "1" ]]; then
 fi
 
 log "Odoo"
-kubectl apply -f k8s/odoo.yaml
+# ODOO_REPLICAS Odoo pods (default 1).
+sed -e "s/^  replicas: 1$/  replicas: ${ODOO_REPLICAS}/" k8s/odoo.yaml | kubectl apply -f -
 kubectl apply -f k8s/odoo-service.yaml
 apply_ingress ODOO_HOST "${ODOO_HOST:-}" odoo-ingress.yaml
 restart_if_changed "${OLD_SSO_CONFIG}${OLD_ODOO_CONFIG}" "${NEW_SSO_CONFIG}${NEW_ODOO_CONFIG}" odoo
@@ -473,7 +524,7 @@ if [[ "${DEPLOY_MONITORING}" == "1" ]]; then
     kubectl apply -f k8s/postgres-exporter.yaml
 
     log "Monitoring: Prometheus, node-exporter, kube-state-metrics, blackbox"
-    kubectl apply -f k8s/monitoring/storage.yaml
+    apply_volumes k8s/monitoring/storage.yaml
     kubectl apply -f k8s/monitoring/prometheus-rbac.yaml
     kubectl apply -f k8s/monitoring/prometheus-config.yaml
     kubectl apply -f k8s/monitoring/node-exporter.yaml

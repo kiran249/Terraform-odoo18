@@ -1,0 +1,45 @@
+# Copy this file to terraform.tfvars and fill it in:
+#   cp terraform.tfvars.example terraform.tfvars
+# terraform.tfvars is ignored by git (it is yours only).
+# Every setting and its default is described in variables.tf.
+
+# --- Required -----------------------------------------------------------
+# Your computer's public IP, to SSH to the VPN server. Find it with:
+#   curl -4 ifconfig.me
+admin_ssh_cidrs = ["203.0.113.10/32"]
+
+# --- Usually changed ----------------------------------------------------
+environment = "uat"    # prefix of every name: uat-k8s-cp01, uat-lb-01, ...
+region      = "blr1"   # blr1 Bangalore, sgp1 Singapore, fra1 Frankfurt, lon1, ams3, nyc3, sfo3, tor1, syd1
+
+# Your SSH public key (created in README step 2).
+ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+# ...or keys already uploaded to DigitalOcean (Settings -> Security):
+# ssh_key_fingerprints = ["aa:bb:cc:..."]
+
+# One VPN file per person/device.
+vpn_clients = ["admin"]
+
+# Odoo databases the backup server saves every night.
+backup_databases = ["ifmis-demo-test"]
+
+# --- Sheet "Odoo UAT - 50 Concurrent Connections" (these are the defaults) --
+# control_plane_count = 3    # the 3rd is "Optional" in the sheet; keep 3 (see README)
+# worker_count        = 3
+# size_vpn            = "s-1vcpu-2gb"   # UAT-VPN-01      1 vCPU  2 GiB  50 GiB
+# size_lb             = "s-2vcpu-4gb"   # UAT-LB-01       2 vCPU  4 GiB  80 GiB
+# size_control_plane  = "s-2vcpu-4gb"   # UAT-K8S-CP0x    2 vCPU  4 GiB  80 GiB
+# size_worker         = "g-8vcpu-32gb"  # UAT-K8S-WK0x    8 vCPU 32 GiB 100 GiB (General Purpose)
+# size_rancher        = "s-4vcpu-8gb"   # UAT-RANCHER-01  4 vCPU  8 GiB 160 GiB
+# size_jenkins        = "s-4vcpu-8gb"   # UAT-JENKINS-01  4 vCPU  8 GiB 160 GiB
+# size_harbor         = "s-2vcpu-4gb"   # UAT-HARBOR-01   2 vCPU  4 GiB  80 GiB
+# size_backup         = "s-2vcpu-4gb"   # UAT-BACKUP-01   2 vCPU  4 GiB  80 GiB
+# worker_volume_size  = 250
+# harbor_volume_size  = 250
+# backup_volume_size  = 500
+
+# --- Optional -----------------------------------------------------------
+# k3s_channel     = "v1.34"   # Kubernetes release line (must be supported by Rancher)
+# harbor_version  = "latest"  # or e.g. "v2.13.1"
+# droplet_backups = false     # DigitalOcean weekly backups of VPN/Rancher/Jenkins/Harbor (+20%)
+# tags            = ["odoo"]

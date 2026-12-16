@@ -1,5 +1,11 @@
 # Odoo 18 custom addons on a single Ubuntu server
 
+> **Multi-server UAT on DigitalOcean (12 droplets, Terraform):** see
+> [terraform/README.md](terraform/README.md). It builds the infrastructure of
+> the sheet *Odoo UAT – 50 Concurrent Connections* (VPN, load balancer, 3
+> control-plane + 3 worker Kubernetes nodes, Rancher, Jenkins, Harbor, backup)
+> and then uses the same scripts as this guide.
+
 This repository holds custom Odoo 18 modules and everything needed to run them
 on **one Ubuntu server**:
 
@@ -96,7 +102,8 @@ k8s/ingress/     NGINX Ingress Controller settings and one Ingress rule per app
 k8s/monitoring/  Prometheus, Grafana, node-exporter, kube-state-metrics, blackbox;
                  dashboards/ holds the Grafana dashboard
 ci/              Bash steps the Jenkinsfile runs (can also be run by hand)
-scripts/         Server setup, first deployment, NGINX Ingress and Rancher installers
+terraform/       DigitalOcean multi-server UAT infrastructure (own README)
+scripts/         Server setup, first deployment, NGINX Ingress, Rancher and Longhorn installers
 Jenkinsfile      The pipeline
 ```
 
@@ -925,6 +932,8 @@ first start.
 | `TLS` | auto | `0` turns HTTPS off |
 | `TLS_SECRET` | `site-tls` | Name of the certificate Secret |
 | `POD_CIDR` | `10.42.0.0/16` | Pod network Keycloak trusts for forwarded headers |
+| `STORAGE_CLASS` | – | Multi-node clusters: create the volumes from this StorageClass (e.g. `longhorn`) instead of hostPath folders; Odoo's filestore becomes ReadWriteMany ([DigitalOcean setup](terraform/README.md)) |
+| `ODOO_REPLICAS` | `1` | Number of Odoo pods; more than 1 needs `STORAGE_CLASS` |
 
 ## Troubleshooting and notes
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-
-set -euo pipefail
+# shellcheck source=ci/lib.sh
+source "$(dirname "$0")/lib.sh"
 
 : "${DOCKER_USER:?ERROR: DOCKER_USER is not set}"
 : "${DOCKER_TOKEN:?ERROR: DOCKER_TOKEN is not set}"
@@ -8,9 +8,13 @@ set -euo pipefail
 IMAGE="${DOCKER_IMAGE:?ERROR: DOCKER_IMAGE is not set}"
 TAG="${BUILD_NUMBER:?ERROR: BUILD_NUMBER is not set}"
 
-echo "Logging in to Docker Hub..."
+# Docker Hub, or the registry named in DOCKER_IMAGE (e.g. Harbor).
+REGISTRY="$(registry_host "${IMAGE}")"
+echo "Logging in to ${REGISTRY:-Docker Hub}..."
 
-echo "$DOCKER_TOKEN" | docker login \
+# ${REGISTRY} is empty for Docker Hub, and then must not be passed at all.
+# shellcheck disable=SC2086
+echo "$DOCKER_TOKEN" | docker login ${REGISTRY} \
     -u "$DOCKER_USER" \
     --password-stdin
 
