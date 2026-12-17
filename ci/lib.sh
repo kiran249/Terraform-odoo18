@@ -23,3 +23,13 @@ image_tag() {
     require_env DOCKER_IMAGE BUILD_NUMBER
     printf '%s:%s' "${DOCKER_IMAGE}" "${BUILD_NUMBER}"
 }
+
+# Registry host of an image name, or nothing for Docker Hub. Same rule Docker
+# uses: the first part is a registry when it has a "." or ":" or is localhost,
+# e.g. 10.20.0.5/library/odoo18-custom-addons -> 10.20.0.5 (Harbor).
+registry_host() {
+    local first="${1%%/*}"
+    if [[ "$1" == */* && ( "${first}" == *.* || "${first}" == *:* || "${first}" == localhost ) ]]; then
+        printf '%s' "${first}"
+    fi
+}

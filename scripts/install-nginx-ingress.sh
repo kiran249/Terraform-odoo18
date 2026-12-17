@@ -14,6 +14,8 @@
 # DOMAIN is set.
 #
 # Usage:  sudo ./scripts/install-nginx-ingress.sh
+# Extra Helm values on top (e.g. the multi-node DigitalOcean cluster):
+#   sudo EXTRA_VALUES=k8s/ingress/nginx-ingress-values-do.yaml ./scripts/install-nginx-ingress.sh
 set -Eeuo pipefail
 
 cd "$(dirname "$0")/.."
@@ -40,7 +42,7 @@ if command -v k3s >/dev/null 2>&1; then
     install -d -m 0755 "${K3S_CONFIG_DIR}"
     conf="${K3S_CONFIG_DIR}/10-disable-traefik.yaml"
     # Skip when k3s was installed with --disable traefik (scripts/setup-ubuntu-server.sh).
-    if ! grep -qs traefik "${conf}" && ! systemctl cat k3s 2>/dev/null | grep -q -- 'disable.*traefik'; then
+    if ! grep -qs traefik "${conf}" && ! grep -q -- 'disable.*traefik' <<<"$(systemctl cat k3s 2>/dev/null)"; then
         printf 'disable:\n  - traefik\n' > "${conf}"
         systemctl restart k3s
         for _ in $(seq 1 60); do
@@ -81,6 +83,7 @@ helm upgrade --install "${RELEASE}" "${CHART}" \
     --version "${CHART_VERSION}" \
     --namespace "${INGRESS_NS}" --create-namespace \
     --values k8s/ingress/nginx-ingress-values.yaml \
+    ${EXTRA_VALUES:+--values "${EXTRA_VALUES}"} \
     --skip-crds \
     --wait --timeout 10m
 

@@ -1,0 +1,21 @@
+# Extra Helm values for the NGINX Ingress Controller on the multi-node
+# DigitalOcean cluster built by terraform/ (used on top of
+# nginx-ingress-values.yaml):
+#
+#   sudo EXTRA_VALUES=k8s/ingress/nginx-ingress-values-do.yaml ./scripts/install-nginx-ingress.sh
+#
+# Traffic path:  browser -> UAT-LB-01 (HAProxy, ports 80/443)
+#                        -> port 80/443 of every worker (k3s ServiceLB)
+#                        -> an NGINX Ingress Controller pod -> the app.
+controller:
+  # One controller pod on every worker node, so any worker can take the
+  # traffic HAProxy sends it and one worker going down changes nothing.
+  # (The control-plane nodes are tainted and get none.)
+  kind: daemonset
+
+  service:
+    # "Local" would only answer on workers that run a controller pod; with
+    # "Cluster" every worker answers, which is what HAProxy's health checks
+    # expect. The visitor's address is lost either way, because HAProxy
+    # forwards plain TCP: apps see an internal address.
+    externalTrafficPolicy: Cluster

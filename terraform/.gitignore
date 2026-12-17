@@ -1,0 +1,12 @@
+# Terraform working files and state (the state holds passwords: never commit it)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+# Your own settings
+terraform.tfvars
+*.auto.tfvars
+# Downloaded VPN and kubeconfig files
+*.conf
+kubeconfig-*.yaml
